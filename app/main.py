@@ -1,0 +1,461 @@
+from fastapi import FastAPI
+from datetime import datetime, timezone
+from uuid import uuid4
+import os
+import json
+from pymongo.errors import DuplicateKeyError
+from pymongo import ReturnDocument
+from datetime import datetime, timezone
+from app.whatsapp import (
+    send_webinar_confirmation,
+    send_payment_request,
+    WHATSAPP_SEND_ENABLED,
+    WEBINAR_DATE,
+    WEBINAR_TIME
+)
+from app.config import ZOOM_JOIN_URL
+
+from fastapi import Request
+from dotenv import load_dotenv
+from fastapi import HTTPException
+from app.payment import create_payment_link
+from app.schemas import ParticipantRegistration
+
+from app.database import (
+    client,
+    db,
+    participants_collection,
+    payments_collection,
+    webhook_events_collection,
+    payment_attempts_collection
+)
+
+load_dotenv()
+
+RAZORPAY_WEBHOOK_SECRET = os.getenv("RAZORPAY_WEBHOOK_SECRET")
+
+
+app = FastAPI(
+    title="Soham Webinar Payment Tracker",
+    description="Backend for webinar registrations and payment tracking",
+    version="1.0.0"
+)
+
+
+@app.post("/webhooks/razorpay")
+async def razorpay_webhook(request: Request):
+
+    if not RAZORPAY_WEBHOOK_SECRET:
+        raise HTTPException(status_code=500, detail="Webhook secret missing")
+
+    webhook_body = await request.body()
+    signature = request.headers.get("X-Razorpay-Signature")
+
+    if not signature:
+        raise HTTPException(status_code=400, detail="Missing signature")
+
+    # 1. Verify Razorpay signature
+    try:
+        from app.payment import razorpay_client
+
+        razorpay_client.utility.verify_webhook_signature(
+            webhook_body.decode("utf-8"),
+            signature,
+            RAZORPAY_WEBHOOK_SECRET
+        )
+
+        event_data = json.loads(webhook_body)
+
+    except Exception:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid webhook signature or payload"
+        )
+
+    event = event_data.get("event")
+    event_id = request.headers.get("x-razorpay-event-id")
+
+    if not event_id:
+        raise HTTPException(status_code=400, detail="Missing webhook event ID")
+
+    # 2. Register event or allow retry after failure
+    try:
+        webhook_events_collection.insert_one({
+            "event_id": event_id,
+            "event": event,
+            "status": "processing",
+            "received_at": datetime.now(timezone.utc)
+        })
+
+        print("WEBHOOK EVENT SAVED:", event_id)
+
+    except DuplicateKeyError:
+        existing_event = webhook_events_collection.find_one({
+            "event_id": event_id
+        })
+
+        if existing_event and existing_event.get("status") == "processed":
+            return {
+                "status": "success",
+                "message": "Duplicate webhook ignored"
+            }
+
+        retry_result = webhook_events_collection.update_one(
+            {
+                "event_id": event_id,
+                "status": "failed"
+            },
+            {
+                "$set": {
+                    "status": "processing",
+                    "last_retry_at": datetime.now(timezone.utc)
+                }
+            }
+        )
+
+        if retry_result.modified_count != 1:
+            raise HTTPException(
+                status_code=500,
+                detail="Webhook event is already being processed"
+            )
+
+    try:
+        # 3. Successful payment
+        if event == "payment_link.paid":
+
+            payment_link = event_data["payload"]["payment_link"]["entity"]
+
+            link_id = payment_link["id"]
+            reference_id = payment_link["reference_id"]
+
+            if payment_link.get("status") != "paid":
+                raise HTTPException(400, "Payment link is not paid")
+
+            payment_record = payments_collection.find_one({
+                "razorpay_payment_link_id": link_id,
+                "registration_id": reference_id
+            })
+
+            if not payment_record:
+                raise HTTPException(404, "Matching payment record not found")
+
+            if payment_link.get("amount_paid") != payment_record["amount"]:
+                raise HTTPException(400, "Payment amount mismatch")
+
+            if payment_link.get("currency") != payment_record["currency"]:
+                raise HTTPException(400, "Payment currency mismatch")
+
+            participant = participants_collection.find_one({
+                "registration_id": reference_id
+            })
+
+            if not participant:
+                raise HTTPException(404, "Participant not found")
+
+            paid_at = datetime.now(timezone.utc)
+
+            payments_collection.update_one(
+                {
+                    "razorpay_payment_link_id": link_id,
+                    "registration_id": reference_id
+                },
+                {
+                    "$set": {
+                        "status": "paid",
+                        "paid_at": paid_at
+                    }
+                }
+            )
+
+            participants_collection.update_one(
+                {"registration_id": reference_id},
+                {
+                    "$set": {
+                        "payment_status": "paid",
+                        "paid_at": paid_at
+                    }
+                }
+            )
+
+            # Send WhatsApp confirmation after verified payment
+            if WHATSAPP_SEND_ENABLED:
+                if not WEBINAR_DATE or not WEBINAR_TIME:
+                    print("WhatsApp confirmation skipped: webinar schedule not configured.")
+
+                else:
+                    current_participant = participants_collection.find_one_and_update(
+                        {
+                            "registration_id": reference_id,
+                            "whatsapp_confirmation_status": {
+                                "$in": ["pending", "failed"]
+                            }
+                        },
+                        {
+                            "$set": {
+                                "whatsapp_confirmation_status": "sending"
+                            }
+                        },
+                        return_document=ReturnDocument.AFTER
+                    )
+
+                    if current_participant:
+                        try:
+                            whatsapp_result = send_webinar_confirmation(
+                                name=current_participant["name"],
+                                phone=current_participant["phone"],
+                                zoom_url=ZOOM_JOIN_URL
+                            )
+
+                            message_id = (
+                                whatsapp_result.get("messages", [{}])[0].get("id")
+                            )
+
+                            participants_collection.update_one(
+                                {"registration_id": reference_id},
+                                {
+                                    "$set": {
+                                        "whatsapp_confirmation_status": "sent",
+                                        "whatsapp_message_id": message_id,
+                                        "whatsapp_sent_at": datetime.now(timezone.utc)
+                                    }
+                                }
+                            )
+
+                        except Exception as e:
+                            print("WHATSAPP CONFIRMATION ERROR:", repr(e))
+
+                            participants_collection.update_one(
+                                {"registration_id": reference_id},
+                                {
+                                    "$set": {
+                                        "whatsapp_confirmation_status": "failed"
+                                    }
+                                }
+                            )
+
+        # 4. Expired or cancelled payment link
+        elif event in ["payment_link.expired", "payment_link.cancelled"]:
+
+            payment_link = event_data["payload"]["payment_link"]["entity"]
+
+            link_id = payment_link["id"]
+            reference_id = payment_link["reference_id"]
+
+            new_status = (
+                "expired"
+                if event == "payment_link.expired"
+                else "cancelled"
+            )
+
+            # Never overwrite a successful payment
+            payments_collection.update_one(
+                {
+                    "razorpay_payment_link_id": link_id,
+                    "registration_id": reference_id,
+                    "status": {"$ne": "paid"}
+                },
+                {
+                    "$set": {
+                        "status": new_status,
+                        "updated_at": datetime.now(timezone.utc)
+                    }
+                }
+            )
+
+            participants_collection.update_one(
+                {
+                    "registration_id": reference_id,
+                    "payment_status": {"$ne": "paid"}
+                },
+                {
+                    "$set": {
+                        "payment_status": new_status,
+                        "updated_at": datetime.now(timezone.utc)
+                    }
+                }
+            )
+
+        # 5. Individual failed payment attempt
+        elif event == "payment.failed":
+
+            payment = event_data["payload"]["payment"]["entity"]
+
+            payment_id = payment["id"]
+
+            payment_attempts_collection.update_one(
+                {"razorpay_payment_id": payment_id},
+                {
+                    "$setOnInsert": {
+                        "razorpay_payment_id": payment_id,
+                        "amount": payment.get("amount"),
+                        "currency": payment.get("currency"),
+                        "status": "failed",
+                        "error_code": payment.get("error_code"),
+                        "error_description": payment.get("error_description"),
+                        "created_at": datetime.now(timezone.utc)
+                    }
+                },
+                upsert=True
+            )
+
+        else:
+            print("UNHANDLED WEBHOOK EVENT:", event)
+
+        # 6. Mark event as processed
+        webhook_events_collection.update_one(
+            {"event_id": event_id},
+            {
+                "$set": {
+                    "status": "processed",
+                    "processed_at": datetime.now(timezone.utc)
+                }
+            }
+        )
+
+        return {
+            "status": "success",
+            "event": event,
+            "message": "Webhook processed"
+        }
+
+    except HTTPException:
+        webhook_events_collection.update_one(
+            {"event_id": event_id},
+            {"$set": {"status": "failed"}}
+        )
+        raise
+
+    except Exception as e:
+        print("WEBHOOK PROCESSING ERROR:", repr(e))
+
+        webhook_events_collection.update_one(
+            {"event_id": event_id},
+            {
+                "$set": {
+                    "status": "failed",
+                    "error": str(e)
+                }
+            }
+        )
+
+        raise HTTPException(
+            status_code=500,
+            detail="Webhook processing failed"
+        )
+
+
+@app.get("/")
+def home():
+    return {
+        "message": "Soham Webinar Payment Tracker API is running!",
+        "status": "success"
+    }
+
+
+@app.get("/health/database")
+def database_health():
+    try:
+        client.admin.command("ping")
+        return {
+            "database": "MongoDB Atlas",
+            "status": "connected",
+            "database_name": db.name
+        }
+    except Exception as e:
+        return {
+            "database": "MongoDB Atlas",
+            "status": "disconnected",
+            "error": str(e)
+        }
+
+
+@app.post("/participants/register")
+def register_participant(participant: ParticipantRegistration):
+    registration_id = str(uuid4())
+
+    participant_data = participant.model_dump()
+    participant_data["registration_id"] = registration_id
+    participant_data["payment_status"] = "pending"
+    participant_data["created_at"] = datetime.now(timezone.utc)
+
+    # WhatsApp confirmation tracking
+    participant_data["whatsapp_confirmation_status"] = "pending"
+    participant_data["whatsapp_message_id"] = None
+    participant_data["whatsapp_sent_at"] = None
+
+    # WhatsApp payment request tracking
+    participant_data["whatsapp_payment_status"] = "pending"
+    participant_data["whatsapp_payment_message_id"] = None
+    participant_data["whatsapp_payment_sent_at"] = None
+
+    # Save participant in MongoDB
+    participants_collection.insert_one(participant_data)
+
+    try:
+        # Generate Razorpay payment link
+        payment_link = create_payment_link(
+            participant_data,
+            registration_id
+        )
+
+        # Save payment information in MongoDB
+        payments_collection.insert_one({
+            "registration_id": registration_id,
+            "razorpay_payment_link_id": payment_link["id"],
+            "payment_url": payment_link["short_url"],
+            "amount": 100,
+            "currency": "INR",
+            "status": "created",
+            "created_at": datetime.now(timezone.utc)
+        })
+
+        # Send payment link through WhatsApp only when enabled
+        if WHATSAPP_SEND_ENABLED:
+            try:
+                whatsapp_result = send_payment_request(
+                    name=participant_data["name"],
+                    phone=participant_data["phone"],
+                    payment_url=payment_link["short_url"]
+                )
+
+                message_id = (
+                    whatsapp_result.get("messages", [{}])[0].get("id")
+                )
+
+                participants_collection.update_one(
+                    {"registration_id": registration_id},
+                    {
+                        "$set": {
+                            "whatsapp_payment_status": "sent",
+                            "whatsapp_payment_message_id": message_id,
+                            "whatsapp_payment_sent_at": datetime.now(timezone.utc)
+                        }
+                    }
+                )
+
+            except Exception as e:
+                print("WHATSAPP PAYMENT MESSAGE ERROR:", repr(e))
+
+                participants_collection.update_one(
+                    {"registration_id": registration_id},
+                    {
+                        "$set": {
+                            "whatsapp_payment_status": "failed"
+                        }
+                    }
+                )
+
+        return {
+            "message": "Registration successful! Payment link generated.",
+            "registration_id": registration_id,
+            "payment_status": "pending",
+            "payment_url": payment_link["short_url"]
+        }
+
+    except Exception as e:
+        print("RAZORPAY ERROR:", repr(e))
+
+        raise HTTPException(
+            status_code=502,
+            detail="Registration saved, but payment link generation failed."
+        )
