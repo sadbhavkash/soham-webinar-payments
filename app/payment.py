@@ -23,7 +23,7 @@ razorpay_client = razorpay.Client(
 def create_payment_link(participant, registration_id):
 
     payment_data = {
-        "amount": 100,  # ₹1 = 100 paise
+        "amount": 9900,  # ₹1 = 100 paise
         "currency": "INR",
         "accept_partial": False,
         "description": "Soham Industries Webinar Registration",
