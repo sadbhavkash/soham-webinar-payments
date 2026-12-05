@@ -232,6 +232,7 @@ async def razorpay_webhook(request: Request):
                                     }
                                 }
                             )
+                            raise
 
         # 4. Expired or cancelled payment link
         elif event in ["payment_link.expired", "payment_link.cancelled"]:
