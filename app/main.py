@@ -403,7 +403,7 @@ def register_participant(participant: ParticipantRegistration):
             "registration_id": registration_id,
             "razorpay_payment_link_id": payment_link["id"],
             "payment_url": payment_link["short_url"],
-            "amount": 100,
+            "amount": 9900,
             "currency": "INR",
             "status": "created",
             "created_at": datetime.now(timezone.utc)
