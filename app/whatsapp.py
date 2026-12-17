@@ -51,6 +51,43 @@ def send_text_message(phone, message):
         "Content-Type": "application/json"
     }
 
+def send_image_message(phone, image_url):
+
+    url = (
+        f"https://graph.facebook.com/"
+        f"{WHATSAPP_API_VERSION}/"
+        f"{WHATSAPP_PHONE_NUMBER_ID}/messages"
+    )
+
+    phone = format_whatsapp_number(phone)
+
+    headers = {
+        "Authorization": f"Bearer {WHATSAPP_ACCESS_TOKEN}",
+        "Content-Type": "application/json"
+    }
+
+    payload = {
+        "messaging_product": "whatsapp",
+        "recipient_type": "individual",
+        "to": phone,
+        "type": "image",
+        "image": {
+            "link": image_url
+        }
+    }
+
+    response = requests.post(
+        url,
+        headers=headers,
+        json=payload,
+        timeout=15
+    )
+
+    response.raise_for_status()
+
+    return response.json()
+
+
     payload = {
         "messaging_product": "whatsapp",
         "recipient_type": "individual",

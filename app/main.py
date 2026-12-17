@@ -14,6 +14,7 @@ from app.whatsapp import (
     send_webinar_confirmation,
     send_payment_request,
     send_text_message,
+    send_image_message,
     WHATSAPP_SEND_ENABLED,
     WEBINAR_DATE,
     WEBINAR_TIME,
@@ -573,7 +574,16 @@ async def receive_whatsapp_message(request: Request):
                             reply = CHATBOT_MESSAGES[selected_language]["ask_name"]
 
                         else:
+                            send_image_message(
+                                 phone,
+                                 "https://soham-webinar-payments.onrender.com/static/deva_wellness_banner.png"
+                            )
+
                             reply = CHATBOT_MESSAGES["English"]["welcome"]
+
+
+
+
 
                     # 2. NAME COLLECTION
                     elif stage == "awaiting_name":
