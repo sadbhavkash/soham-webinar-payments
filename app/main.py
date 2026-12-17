@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from datetime import datetime, timezone
 from uuid import uuid4
 import os
+import re
 import json
 from app.whatsapp import send_text_message
 from pymongo.errors import DuplicateKeyError
@@ -14,7 +15,8 @@ from app.whatsapp import (
     send_text_message,
     WHATSAPP_SEND_ENABLED,
     WEBINAR_DATE,
-    WEBINAR_TIME
+    WEBINAR_TIME,
+    CHATBOT_MESSAGES
 )
 from app.config import ZOOM_JOIN_URL
 
@@ -408,7 +410,7 @@ def register_participant(participant: ParticipantRegistration):
             "registration_id": registration_id,
             "razorpay_payment_link_id": payment_link["id"],
             "payment_url": payment_link["short_url"],
-            "amount": 9900,
+            "amount": 149900,
             "currency": "INR",
             "status": "created",
             "created_at": datetime.now(timezone.utc)
@@ -480,12 +482,11 @@ async def verify_whatsapp_webhook(request: Request):
 
 
 
+
 @app.post("/webhooks/whatsapp")
 async def receive_whatsapp_message(request: Request):
     try:
         data = await request.json()
-
-        print("WhatsApp webhook received")
 
         entries = data.get("entry", [])
 
@@ -493,8 +494,6 @@ async def receive_whatsapp_message(request: Request):
             for change in entry.get("changes", []):
                 value = change.get("value", {})
                 messages = value.get("messages", [])
-
-                print("Incoming messages:", len(messages))
 
                 for message in messages:
                     if message.get("type") != "text":
@@ -506,15 +505,67 @@ async def receive_whatsapp_message(request: Request):
                     print(f"Message received from: {phone}")
                     print(f"Message content: {message_text}")
 
-                    result = send_text_message(
-                        phone,
-                        "Hi! Welcome to Soham Industries Webinar. "
-                        "Reply START to begin your registration."
+                    # Create a session if this is the user's first message
+                    chat_sessions_collection.update_one(
+                        {"phone": phone},
+                        {
+                            "$setOnInsert": {
+                                "phone": phone,
+                                "stage": "awaiting_language"
+                            }
+                        },
+                        upsert=True
                     )
 
-                    print("WhatsApp reply API response:", result)
+                    session = chat_sessions_collection.find_one(
+                        {"phone": phone}
+                    )
+
+                    stage = session.get("stage")
+
+                    # Step 1: Language selection
+                    if stage == "awaiting_language":
+
+                        language_options = {
+                            "1": "English",
+                            "2": "Hindi",
+                            "3": "Marathi"
+                        }
+
+                        selected_language = language_options.get(
+                            message_text.strip()
+                        )
+
+                        if selected_language:
+                            chat_sessions_collection.update_one(
+                                {"phone": phone},
+                                {
+                                    "$set": {
+                                        "language": selected_language,
+                                        "stage": "awaiting_name"
+                                    }
+                                }
+                            )
+
+                            reply = CHATBOT_MESSAGES[selected_language]["ask_name"]
+
+                        else:
+                            reply = CHATBOT_MESSAGES["English"]["welcome"]
+
+                        result = send_text_message(phone, reply)
+                        print("WhatsApp reply:", result)
+
+                    # Step 2: Ask for name
+                    elif stage == "awaiting_name":
+                        language = session.get("language", "English")
+
+                        reply = CHATBOT_MESSAGES[language]["ask_name"]
+
+                        result = send_text_message(phone, reply)
+                        print("WhatsApp reply:", result)
 
     except Exception as e:
         print("WhatsApp webhook error:", repr(e))
 
     return {"status": "received"}
+

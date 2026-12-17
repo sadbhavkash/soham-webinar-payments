@@ -187,3 +187,73 @@ def send_payment_request(name, phone, payment_url):
     response.raise_for_status()
 
     return response.json()
+
+
+CHATBOT_MESSAGES = {
+    "English": {
+        "welcome": (
+            "Welcome to Deva Wellness Webinar!\n\n"
+            "Please select your preferred language:\n"
+            "1. English\n"
+            "2. Hindi\n"
+            "3. Marathi\n\n"
+            "Reply with 1, 2, or 3."
+        ),
+        "ask_name": "Great! Please enter your full name.",
+        "ask_email": "Thanks! Please enter your email address.",
+        "invalid_email": "Please enter a valid email address.",
+        "confirm": (
+            "Please confirm your registration:\n\n"
+            "Name: {name}\n"
+            "Email: {email}\n"
+            "Registration Fee: ₹1,499\n\n"
+            "Reply YES to confirm or NO to cancel."
+        ),
+        "cancel": "Registration cancelled. Send HI whenever you want to start again."
+    },
+
+    "Hindi": {
+        "welcome": (
+            "देवा वेलनेस वेबिनार में आपका स्वागत है!\n\n"
+            "कृपया अपनी पसंदीदा भाषा चुनें:\n"
+            "1. English\n"
+            "2. हिंदी\n"
+            "3. मराठी\n\n"
+            "1, 2 या 3 भेजें।"
+        ),
+        "ask_name": "कृपया अपना पूरा नाम लिखें।",
+        "ask_email": "धन्यवाद! कृपया अपना ईमेल पता लिखें।",
+        "invalid_email": "कृपया सही ईमेल पता दर्ज करें।",
+        "confirm": (
+            "कृपया अपनी रजिस्ट्रेशन जानकारी की पुष्टि करें:\n\n"
+            "नाम: {name}\n"
+            "ईमेल: {email}\n"
+            "रजिस्ट्रेशन शुल्क: ₹1,499\n\n"
+            "पुष्टि के लिए YES और रद्द करने के लिए NO भेजें।"
+        ),
+        "cancel": "रजिस्ट्रेशन रद्द कर दिया गया है। दोबारा शुरू करने के लिए HI भेजें।"
+    },
+
+    "Marathi": {
+        "welcome": (
+            "देवा वेलनेस वेबिनारमध्ये आपले स्वागत आहे!\n\n"
+            "कृपया तुमची आवडती भाषा निवडा:\n"
+            "1. English\n"
+            "2. हिंदी\n"
+            "3. मराठी\n\n"
+            "1, 2 किंवा 3 पाठवा."
+        ),
+        "ask_name": "कृपया तुमचे पूर्ण नाव लिहा.",
+        "ask_email": "धन्यवाद! कृपया तुमचा ईमेल पत्ता लिहा.",
+        "invalid_email": "कृपया योग्य ईमेल पत्ता टाका.",
+        "confirm": (
+            "कृपया तुमच्या नोंदणीची पुष्टी करा:\n\n"
+            "नाव: {name}\n"
+            "ईमेल: {email}\n"
+            "नोंदणी शुल्क: ₹1,499\n\n"
+            "पुष्टीसाठी YES आणि रद्द करण्यासाठी NO पाठवा."
+        ),
+        "cancel": "नोंदणी रद्द केली आहे. पुन्हा सुरू करण्यासाठी HI पाठवा."
+    }
+}
+
