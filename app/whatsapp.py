@@ -209,6 +209,12 @@ CHATBOT_MESSAGES = {
             "Registration Fee: ₹1,499\n\n"
             "Reply YES to confirm or NO to cancel."
         ),
+        "payment": (
+            "Thank you, {name}!\n\n"
+            "Your Deva Wellness Webinar registration is saved.\n"
+            "Registration fee: ₹1,499\n\n"
+            "Complete your payment using this link:\n{payment_url}"
+        ),
         "cancel": "Registration cancelled. Send HI whenever you want to start again."
     },
 
@@ -231,6 +237,12 @@ CHATBOT_MESSAGES = {
             "रजिस्ट्रेशन शुल्क: ₹1,499\n\n"
             "पुष्टि के लिए YES और रद्द करने के लिए NO भेजें।"
         ),
+        "payment": (
+            "धन्यवाद, {name}!\n\n"
+            "देवा वेलनेस वेबिनार के लिए आपका पंजीकरण सेव हो गया है।\n"
+            "पंजीकरण शुल्क: ₹1,499\n\n"
+            "इस लिंक से भुगतान पूरा करें:\n{payment_url}"
+        ),
         "cancel": "रजिस्ट्रेशन रद्द कर दिया गया है। दोबारा शुरू करने के लिए HI भेजें।"
     },
 
@@ -252,6 +264,12 @@ CHATBOT_MESSAGES = {
             "ईमेल: {email}\n"
             "नोंदणी शुल्क: ₹1,499\n\n"
             "पुष्टीसाठी YES आणि रद्द करण्यासाठी NO पाठवा."
+        ),
+        "payment": (
+            "धन्यवाद, {name}!\n\n"
+            "देवा वेलनेस वेबिनारसाठी तुमची नोंदणी सेव्ह झाली आहे.\n"
+            "नोंदणी शुल्क: ₹1,499\n\n"
+            "या लिंकद्वारे पेमेंट पूर्ण करा:\n{payment_url}"
         ),
         "cancel": "नोंदणी रद्द केली आहे. पुन्हा सुरू करण्यासाठी HI पाठवा."
     }

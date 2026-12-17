@@ -483,29 +483,25 @@ async def verify_whatsapp_webhook(request: Request):
 
 
 
+
 @app.post("/webhooks/whatsapp")
 async def receive_whatsapp_message(request: Request):
     try:
         data = await request.json()
 
-        entries = data.get("entry", [])
-
-        for entry in entries:
+        for entry in data.get("entry", []):
             for change in entry.get("changes", []):
                 value = change.get("value", {})
-                messages = value.get("messages", [])
 
-                for message in messages:
+                for message in value.get("messages", []):
                     if message.get("type") != "text":
                         continue
 
                     phone = message["from"]
                     message_text = message["text"]["body"].strip()
+                    message_id = message.get("id")
 
-                    print(f"Message received from: {phone}")
-                    print(f"Message content: {message_text}")
-
-                    # Create a session if this is the user's first message
+                    # Create session for a new user
                     chat_sessions_collection.update_one(
                         {"phone": phone},
                         {
@@ -521,9 +517,24 @@ async def receive_whatsapp_message(request: Request):
                         {"phone": phone}
                     )
 
-                    stage = session.get("stage")
+                    # Ignore duplicate webhook deliveries
+                    if message_id and session.get("last_message_id") == message_id:
+                        continue
 
-                    # Step 1: Language selection
+                    if message_id:
+                        chat_sessions_collection.update_one(
+                            {"phone": phone},
+                            {"$set": {"last_message_id": message_id}}
+                        )
+
+                    stage = session.get("stage")
+                    language = session.get("language", "English")
+                    reply = None
+
+                    print(f"Message from {phone}: {message_text}")
+                    print(f"Current stage: {stage}")
+
+                    # 1. LANGUAGE SELECTION
                     if stage == "awaiting_language":
 
                         language_options = {
@@ -552,12 +563,9 @@ async def receive_whatsapp_message(request: Request):
                         else:
                             reply = CHATBOT_MESSAGES["English"]["welcome"]
 
-                        result = send_text_message(phone, reply)
-                        print("WhatsApp reply:", result)
-
-                    # Step 2: Ask for name
+                    # 2. NAME COLLECTION
                     elif stage == "awaiting_name":
-                        language = session.get("language", "English")
+
                         if len(message_text.strip()) < 2:
                             reply = CHATBOT_MESSAGES[language]["ask_name"]
 
@@ -565,7 +573,7 @@ async def receive_whatsapp_message(request: Request):
                             chat_sessions_collection.update_one(
                                 {"phone": phone},
                                 {
-                                    "$set":{
+                                    "$set": {
                                         "name": message_text.strip(),
                                         "stage": "awaiting_email"
                                     }
@@ -574,7 +582,197 @@ async def receive_whatsapp_message(request: Request):
 
                             reply = CHATBOT_MESSAGES[language]["ask_email"]
 
+                    # 3. EMAIL COLLECTION
+                    elif stage == "awaiting_email":
 
+                        email = message_text.strip()
+
+                        if not re.fullmatch(
+                            r"[^@\s]+@[^@\s]+\.[^@\s]+",
+                            email
+                        ):
+                            reply = CHATBOT_MESSAGES[language]["invalid_email"]
+
+                        else:
+                            chat_sessions_collection.update_one(
+                                {"phone": phone},
+                                {
+                                    "$set": {
+                                        "email": email,
+                                        "stage": "awaiting_confirmation"
+                                    }
+                                }
+                            )
+
+                            updated_session = chat_sessions_collection.find_one(
+                                {"phone": phone}
+                            )
+
+                            reply = CHATBOT_MESSAGES[language]["confirm"].format(
+                                name=updated_session["name"],
+                                email=email
+                            )
+
+                    # 4. REGISTRATION CONFIRMATION
+                    elif stage == "awaiting_confirmation":
+
+                        answer = message_text.strip().lower()
+
+                        yes_answers = [
+                            "yes", "y", "हो", "हाँ", "हां", "होय"
+                        ]
+
+                        no_answers = [
+                            "no", "n", "नहीं", "नाही"
+                        ]
+
+                        if answer in no_answers:
+
+                            chat_sessions_collection.update_one(
+                                {"phone": phone},
+                                {
+                                    "$set": {
+                                        "stage": "awaiting_language"
+                                    },
+                                    "$unset": {
+                                        "language": "",
+                                        "name": "",
+                                        "email": "",
+                                        "registration_id": "",
+                                        "payment_url": ""
+                                    }
+                                }
+                            )
+
+                            reply = CHATBOT_MESSAGES[language]["cancel"]
+
+                        elif answer in yes_answers:
+
+                            # Prevent creating multiple registrations
+                            registration_id = session.get("registration_id")
+
+                            if not registration_id:
+                                registration_id = str(uuid4())
+
+                                chat_sessions_collection.update_one(
+                                    {
+                                        "phone": phone,
+                                        "stage": "awaiting_confirmation"
+                                    },
+                                    {
+                                        "$set": {
+                                            "stage": "creating_payment",
+                                            "registration_id": registration_id
+                                        }
+                                    }
+                                )
+
+                            # Use a valid Indian contact number for Razorpay
+                            digits = "".join(
+                                filter(str.isdigit, str(phone))
+                            )
+
+                            if len(digits) < 10:
+                                raise ValueError("Invalid WhatsApp phone number")
+
+                            participant_phone = "+91" + digits[-10:]
+
+                            participant_data = {
+                                "registration_id": registration_id,
+                                "name": session["name"],
+                                "email": session["email"],
+                                "phone": participant_phone,
+                                "language": language,
+                                "payment_status": "pending",
+                                "created_at": datetime.now(timezone.utc),
+                                "whatsapp_confirmation_status": "pending",
+                                "whatsapp_message_id": None,
+                                "whatsapp_sent_at": None,
+                                "whatsapp_payment_status": "pending",
+                                "whatsapp_payment_message_id": None,
+                                "whatsapp_payment_sent_at": None
+                            }
+
+                            participants_collection.update_one(
+                                {"registration_id": registration_id},
+                                {"$setOnInsert": participant_data},
+                                upsert=True
+                            )
+
+                            # Reuse an existing payment link if one was created
+                            payment_record = payments_collection.find_one(
+                                {"registration_id": registration_id}
+                            )
+
+                            if not payment_record:
+
+                                payment_link = create_payment_link(
+                                    participant_data,
+                                    registration_id
+                                )
+
+                                payments_collection.insert_one({
+                                    "registration_id": registration_id,
+                                    "razorpay_payment_link_id": payment_link["id"],
+                                    "payment_url": payment_link["short_url"],
+                                    "amount": 149900,
+                                    "currency": "INR",
+                                    "status": "created",
+                                    "created_at": datetime.now(timezone.utc)
+                                })
+
+                                payment_url = payment_link["short_url"]
+
+                            else:
+                                payment_url = payment_record["payment_url"]
+
+                            chat_sessions_collection.update_one(
+                                {"phone": phone},
+                                {
+                                    "$set": {
+                                        "stage": "awaiting_payment",
+                                        "payment_url": payment_url
+                                    }
+                                }
+                            )
+
+                            reply = CHATBOT_MESSAGES[language]["payment"].format(
+                                name=session["name"],
+                                payment_url=payment_url
+                            )
+
+                        else:
+                            reply = CHATBOT_MESSAGES[language]["confirm"].format(
+                                name=session["name"],
+                                email=session["email"]
+                            )
+
+                    # 5. PAYMENT PENDING
+                    elif stage == "awaiting_payment":
+
+                        reply = CHATBOT_MESSAGES[language]["payment"].format(
+                            name=session["name"],
+                            payment_url=session["payment_url"]
+                        )
+
+                    # 6. PAYMENT LINK GENERATION IN PROGRESS
+                    elif stage == "creating_payment":
+
+                        reply = "Your registration is being processed. Please wait."
+
+                    else:
+                        chat_sessions_collection.update_one(
+                            {"phone": phone},
+                            {
+                                "$set": {
+                                    "stage": "awaiting_language"
+                                }
+                            }
+                        )
+
+                        reply = CHATBOT_MESSAGES["English"]["welcome"]
+
+                    if reply:
                         result = send_text_message(phone, reply)
                         print("WhatsApp reply:", result)
 
@@ -582,4 +780,5 @@ async def receive_whatsapp_message(request: Request):
         print("WhatsApp webhook error:", repr(e))
 
     return {"status": "received"}
+
 
