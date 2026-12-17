@@ -3,8 +3,10 @@ from datetime import datetime, timezone
 from uuid import uuid4
 import os
 import json
+from app.whatsapp import send_text_message
 from pymongo.errors import DuplicateKeyError
 from pymongo import ReturnDocument
+from fastapi.responses import PlainTextResponse
 from datetime import datetime, timezone
 from app.whatsapp import (
     send_webinar_confirmation,
@@ -460,3 +462,16 @@ def register_participant(participant: ParticipantRegistration):
             status_code=502,
             detail="Registration saved, but payment link generation failed."
         )
+
+@app.get("/webhooks/whatsapp")
+async def verify_whatsapp_webhook(request: Request):
+    mode = request.query_params.get("hub.mode")
+    token = request.query_params.get("hub.verify_token")
+    challenge = request.query_params.get("hub.challenge")
+
+    verify_token = os.getenv("WHATSAPP_VERIFY_TOKEN")
+
+    if mode == "subscribe" and token == verify_token:
+        return PlainTextResponse(challenge)
+
+    raise HTTPException(status_code=403, detail="Verification failed")
