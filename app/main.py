@@ -558,8 +558,22 @@ async def receive_whatsapp_message(request: Request):
                     # Step 2: Ask for name
                     elif stage == "awaiting_name":
                         language = session.get("language", "English")
+                        if len(message_text.strip()) < 2:
+                            reply = CHATBOT_MESSAGES[language]["ask_name"]
 
-                        reply = CHATBOT_MESSAGES[language]["ask_name"]
+                        else:
+                            chat_sessions_collection.update_one(
+                                {"phone": phone},
+                                {
+                                    "$set":{
+                                        "name": message_text.strip(),
+                                        "stage": "awaiting_email"
+                                    }
+                                }
+                            )
+
+                            reply = CHATBOT_MESSAGES[language]["ask_email"]
+
 
                         result = send_text_message(phone, reply)
                         print("WhatsApp reply:", result)
