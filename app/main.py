@@ -479,29 +479,42 @@ async def verify_whatsapp_webhook(request: Request):
     raise HTTPException(status_code=403, detail="Verification failed")
 
 
+
 @app.post("/webhooks/whatsapp")
 async def receive_whatsapp_message(request: Request):
-    data = await request.json()
-
     try:
-        messages = data["entry"][0]["changes"][0]["value"].get("messages", [])
+        data = await request.json()
 
-        for message in messages:
-            if message.get("type") != "text":
-                continue
+        print("WhatsApp webhook received")
 
-            phone = message["from"]
-            text = message["text"]["body"].strip()
+        entries = data.get("entry", [])
 
-            print(f"WhatsApp message from {phone}: {text}")
+        for entry in entries:
+            for change in entry.get("changes", []):
+                value = change.get("value", {})
+                messages = value.get("messages", [])
 
-            send_text_message(
-                phone,
-                "Hi! Welcome to Soham Industries Webinar. "
-                "Reply START to begin your registration."
-            )
+                print("Incoming messages:", len(messages))
+
+                for message in messages:
+                    if message.get("type") != "text":
+                        continue
+
+                    phone = message["from"]
+                    message_text = message["text"]["body"].strip()
+
+                    print(f"Message received from: {phone}")
+                    print(f"Message content: {message_text}")
+
+                    result = send_text_message(
+                        phone,
+                        "Hi! Welcome to Soham Industries Webinar. "
+                        "Reply START to begin your registration."
+                    )
+
+                    print("WhatsApp reply API response:", result)
 
     except Exception as e:
-        print("WhatsApp webhook error:", e)
+        print("WhatsApp webhook error:", repr(e))
 
     return {"status": "received"}
