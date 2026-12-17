@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from app.whatsapp import (
     send_webinar_confirmation,
     send_payment_request,
+    send_text_message,
     WHATSAPP_SEND_ENABLED,
     WEBINAR_DATE,
     WEBINAR_TIME
@@ -29,7 +30,8 @@ from app.database import (
     participants_collection,
     payments_collection,
     webhook_events_collection,
-    payment_attempts_collection
+    payment_attempts_collection,
+    chat_sessions_collection
 )
 
 load_dotenv()
@@ -475,3 +477,31 @@ async def verify_whatsapp_webhook(request: Request):
         return PlainTextResponse(challenge)
 
     raise HTTPException(status_code=403, detail="Verification failed")
+
+
+@app.post("/webhooks/whatsapp")
+async def receive_whatsapp_message(request: Request):
+    data = await request.json()
+
+    try:
+        messages = data["entry"][0]["changes"][0]["value"].get("messages", [])
+
+        for message in messages:
+            if message.get("type") != "text":
+                continue
+
+            phone = message["from"]
+            text = message["text"]["body"].strip()
+
+            print(f"WhatsApp message from {phone}: {text}")
+
+            send_text_message(
+                phone,
+                "Hi! Welcome to Soham Industries Webinar. "
+                "Reply START to begin your registration."
+            )
+
+    except Exception as e:
+        print("WhatsApp webhook error:", e)
+
+    return {"status": "received"}

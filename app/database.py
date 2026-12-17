@@ -42,3 +42,12 @@ def check_database_connection():
         print("MongoDB connected successfully!")
     except Exception as e:
         print("Connection failed:", e)
+
+
+# WhatsApp chatbot conversation sessions
+chat_sessions_collection = db["chat_sessions"]
+
+chat_sessions_collection.create_index(
+    "phone",
+    unique=True
+)
