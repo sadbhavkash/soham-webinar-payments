@@ -18,7 +18,7 @@ from app.whatsapp import (
     WEBINAR_TIME,
     CHATBOT_MESSAGES
 )
-from app.config import ZOOM_JOIN_URL
+from app.config import ZOOM_JOIN_URL, ZOOM_PASSCODE
 
 from fastapi import Request
 from dotenv import load_dotenv
@@ -184,61 +184,67 @@ async def razorpay_webhook(request: Request):
             )
 
             # Send WhatsApp confirmation after verified payment
+            
+            # Send WhatsApp confirmation after verified payment
             if WHATSAPP_SEND_ENABLED:
-                if not WEBINAR_DATE or not WEBINAR_TIME:
-                    print("WhatsApp confirmation skipped: webinar schedule not configured.")
 
-                else:
-                    current_participant = participants_collection.find_one_and_update(
-                        {
-                            "registration_id": reference_id,
-                            "whatsapp_confirmation_status": {
-                                "$in": ["pending", "failed"]
-                            }
-                        },
-                        {
-                            "$set": {
-                                "whatsapp_confirmation_status": "sending"
-                            }
-                        },
-                        return_document=ReturnDocument.AFTER
-                    )
+                current_participant = participants_collection.find_one_and_update(
+                    {
+                        "registration_id": reference_id,
+                        "whatsapp_confirmation_status": {
+                            "$in": ["pending", "failed"]
+                        }
+                    },
+                    {
+                        "$set": {
+                            "whatsapp_confirmation_status": "sending"
+                        }
+                    },
+                    return_document=ReturnDocument.AFTER
+                )
 
-                    if current_participant:
-                        try:
-                            whatsapp_result = send_webinar_confirmation(
-                                name=current_participant["name"],
-                                phone=current_participant["phone"],
-                                zoom_url=ZOOM_JOIN_URL
-                            )
+                if current_participant:
+                    try:
+                        if not ZOOM_JOIN_URL or not ZOOM_PASSCODE:
+                            raise ValueError("Zoom URL or passcode is missing")
 
-                            message_id = (
-                                whatsapp_result.get("messages", [{}])[0].get("id")
-                            )
+                        whatsapp_result = send_webinar_confirmation(
+                            name=current_participant["name"],
+                            phone=current_participant["phone"],
+                            zoom_url=ZOOM_JOIN_URL,
+                            language=current_participant.get("language", "English"),
+                            batch=current_participant["batch"],
+                            passcode=ZOOM_PASSCODE
+                        )
 
-                            participants_collection.update_one(
-                                {"registration_id": reference_id},
-                                {
-                                    "$set": {
-                                        "whatsapp_confirmation_status": "sent",
-                                        "whatsapp_message_id": message_id,
-                                        "whatsapp_sent_at": datetime.now(timezone.utc)
-                                    }
+                        message_id = (
+                            whatsapp_result.get("messages", [{}])[0].get("id")
+                        )
+
+                        participants_collection.update_one(
+                            {"registration_id": reference_id},
+                            {
+                                "$set": {
+                                    "whatsapp_confirmation_status": "sent",
+                                    "whatsapp_message_id": message_id,
+                                    "whatsapp_sent_at": datetime.now(timezone.utc)
                                 }
-                            )
+                            }
+                        )
 
-                        except Exception as e:
-                            print("WHATSAPP CONFIRMATION ERROR:", repr(e))
+                    except Exception as e:
+                        print("WHATSAPP CONFIRMATION ERROR:", repr(e))
 
-                            participants_collection.update_one(
-                                {"registration_id": reference_id},
-                                {
-                                    "$set": {
-                                        "whatsapp_confirmation_status": "failed"
-                                    }
+                        participants_collection.update_one(
+                            {"registration_id": reference_id},
+                            {
+                                "$set": {
+                                    "whatsapp_confirmation_status": "failed"
                                 }
-                            )
-                            raise
+                            }
+                        )
+                        raise
+
 
         # 4. Expired or cancelled payment link
         elif event in ["payment_link.expired", "payment_link.cancelled"]:
@@ -582,6 +588,7 @@ async def receive_whatsapp_message(request: Request):
 
                             reply = CHATBOT_MESSAGES[language]["ask_email"]
 
+                    
                     # 3. EMAIL COLLECTION
                     elif stage == "awaiting_email":
 
@@ -599,6 +606,32 @@ async def receive_whatsapp_message(request: Request):
                                 {
                                     "$set": {
                                         "email": email,
+                                        "stage": "awaiting_batch"
+                                    }
+                                }
+                            )
+
+                            reply = CHATBOT_MESSAGES[language]["ask_batch"]
+
+                    # 4. WORKOUT BATCH SELECTION
+                    elif stage == "awaiting_batch":
+
+                        batches = {
+                            "1": "Morning 5:00 AM – 6:00 AM",
+                            "2": "Morning 6:00 AM – 7:00 AM",
+                            "3": "Morning 7:30 AM – 8:30 AM",
+                            "4": "Evening 5:00 PM – 6:00 PM"
+                        }
+
+                        selected_batch = batches.get(message_text.strip())
+
+                        if selected_batch:
+
+                            chat_sessions_collection.update_one(
+                                {"phone": phone},
+                                {
+                                    "$set": {
+                                        "batch": selected_batch,
                                         "stage": "awaiting_confirmation"
                                     }
                                 }
@@ -610,8 +643,13 @@ async def receive_whatsapp_message(request: Request):
 
                             reply = CHATBOT_MESSAGES[language]["confirm"].format(
                                 name=updated_session["name"],
-                                email=email
+                                email=updated_session["email"],
+                                batch=selected_batch
                             )
+
+                        else:
+                            reply = CHATBOT_MESSAGES[language]["ask_batch"]
+
 
                     # 4. REGISTRATION CONFIRMATION
                     elif stage == "awaiting_confirmation":
@@ -683,6 +721,7 @@ async def receive_whatsapp_message(request: Request):
                                 "email": session["email"],
                                 "phone": participant_phone,
                                 "language": language,
+                                "batch": session["batch"],
                                 "payment_status": "pending",
                                 "created_at": datetime.now(timezone.utc),
                                 "whatsapp_confirmation_status": "pending",
@@ -738,13 +777,15 @@ async def receive_whatsapp_message(request: Request):
 
                             reply = CHATBOT_MESSAGES[language]["payment"].format(
                                 name=session["name"],
+                                batch=session["batch"],
                                 payment_url=payment_url
                             )
 
                         else:
                             reply = CHATBOT_MESSAGES[language]["confirm"].format(
                                 name=session["name"],
-                                email=session["email"]
+                                email=session["email"],
+                                batch=session["batch"]
                             )
 
                     # 5. PAYMENT PENDING
@@ -752,7 +793,8 @@ async def receive_whatsapp_message(request: Request):
 
                         reply = CHATBOT_MESSAGES[language]["payment"].format(
                             name=session["name"],
-                            payment_url=session["payment_url"]
+                            batch=session["batch"],
+                            payment_url=payment_url
                         )
 
                     # 6. PAYMENT LINK GENERATION IN PROGRESS

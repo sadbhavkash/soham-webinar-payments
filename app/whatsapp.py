@@ -74,52 +74,20 @@ def send_text_message(phone, message):
     return response.json()
 
 
-def send_webinar_confirmation(name, phone, zoom_url):
 
-    url = (
-        f"https://graph.facebook.com/"
-        f"{WHATSAPP_API_VERSION}/"
-        f"{WHATSAPP_PHONE_NUMBER_ID}/messages"
-    )
-
-    headers = {
-        "Authorization": f"Bearer {WHATSAPP_ACCESS_TOKEN}",
-        "Content-Type": "application/json"
-    }
+def send_webinar_confirmation(
+    name, phone, zoom_url, language, batch, passcode
+):
     phone = format_whatsapp_number(phone)
-    payload = {
-        "messaging_product": "whatsapp",
-        "to": phone,
-        "type": "template",
-        "template": {
-            "name": "soham_webinar_confirmation",
-            "language": {
-                "code": "en"
-            },
-            "components": [
-                {
-                    "type": "body",
-                    "parameters": [
-                        {"type": "text", "text": name},
-                        {"type": "text", "text": zoom_url},
-                        {"type": "text", "text": WEBINAR_DATE},
-                        {"type": "text", "text": WEBINAR_TIME}
-                    ]
-                }
-            ]
-        }
-    }
 
-    response = requests.post(
-        url,
-        headers=headers,
-        json=payload,
-        timeout=15
+    message = CHATBOT_MESSAGES[language]["paid"].format(
+        name=name,
+        batch=batch,
+        zoom_url=zoom_url,
+        passcode=passcode
     )
 
-    response.raise_for_status()
-
-    return response.json()
+    return send_text_message(phone, message)
 
 
 def send_payment_request(name, phone, payment_url):
@@ -189,10 +157,11 @@ def send_payment_request(name, phone, payment_url):
     return response.json()
 
 
+
 CHATBOT_MESSAGES = {
     "English": {
         "welcome": (
-            "Welcome to Deva Wellness Webinar!\n\n"
+            "Welcome to Deva Wellness!\n\n"
             "Please select your preferred language:\n"
             "1. English\n"
             "2. Hindi\n"
@@ -202,25 +171,51 @@ CHATBOT_MESSAGES = {
         "ask_name": "Great! Please enter your full name.",
         "ask_email": "Thanks! Please enter your email address.",
         "invalid_email": "Please enter a valid email address.",
+
+        "ask_batch": (
+            "Please select your preferred workout batch:\n\n"
+            "1. Morning: 5:00 AM – 6:00 AM\n"
+            "2. Morning: 6:00 AM – 7:00 AM\n"
+            "3. Morning: 7:30 AM – 8:30 AM\n"
+            "4. Evening: 5:00 PM – 6:00 PM\n\n"
+            "Reply with 1, 2, 3, or 4."
+        ),
+
         "confirm": (
             "Please confirm your registration:\n\n"
             "Name: {name}\n"
             "Email: {email}\n"
+            "Selected Batch: {batch}\n"
             "Registration Fee: ₹1,499\n\n"
             "Reply YES to confirm or NO to cancel."
         ),
+
         "payment": (
             "Thank you, {name}!\n\n"
-            "Your Deva Wellness Webinar registration is saved.\n"
-            "Registration fee: ₹1,499\n\n"
-            "Complete your payment using this link:\n{payment_url}"
+            "Your Deva Wellness registration is saved.\n"
+            "Selected Batch: {batch}\n"
+            "Registration Fee: ₹1,499\n\n"
+            "Complete your payment using this link:\n"
+            "{payment_url}"
         ),
+
+        "paid": (
+            "Congratulations, {name}! Your payment was successful.\n\n"
+            "Your Deva Wellness registration is confirmed.\n"
+            "Your selected batch: {batch}\n\n"
+            "Join your workout using this Zoom link:\n"
+            "{zoom_url}\n\n"
+            "Meeting ID: 9422027515\n"
+            "Passcode: {passcode}\n\n"
+            "Please join 10 minutes before your batch."
+        ),
+
         "cancel": "Registration cancelled. Send HI whenever you want to start again."
     },
 
     "Hindi": {
         "welcome": (
-            "देवा वेलनेस वेबिनार में आपका स्वागत है!\n\n"
+            "देवा वेलनेस में आपका स्वागत है!\n\n"
             "कृपया अपनी पसंदीदा भाषा चुनें:\n"
             "1. English\n"
             "2. हिंदी\n"
@@ -230,25 +225,51 @@ CHATBOT_MESSAGES = {
         "ask_name": "कृपया अपना पूरा नाम लिखें।",
         "ask_email": "धन्यवाद! कृपया अपना ईमेल पता लिखें।",
         "invalid_email": "कृपया सही ईमेल पता दर्ज करें।",
+
+        "ask_batch": (
+            "कृपया अपना पसंदीदा वर्कआउट बैच चुनें:\n\n"
+            "1. सुबह: 5:00 – 6:00 बजे\n"
+            "2. सुबह: 6:00 – 7:00 बजे\n"
+            "3. सुबह: 7:30 – 8:30 बजे\n"
+            "4. शाम: 5:00 – 6:00 बजे\n\n"
+            "1, 2, 3 या 4 भेजें।"
+        ),
+
         "confirm": (
             "कृपया अपनी रजिस्ट्रेशन जानकारी की पुष्टि करें:\n\n"
             "नाम: {name}\n"
             "ईमेल: {email}\n"
+            "चुना हुआ बैच: {batch}\n"
             "रजिस्ट्रेशन शुल्क: ₹1,499\n\n"
             "पुष्टि के लिए YES और रद्द करने के लिए NO भेजें।"
         ),
+
         "payment": (
             "धन्यवाद, {name}!\n\n"
-            "देवा वेलनेस वेबिनार के लिए आपका पंजीकरण सेव हो गया है।\n"
-            "पंजीकरण शुल्क: ₹1,499\n\n"
-            "इस लिंक से भुगतान पूरा करें:\n{payment_url}"
+            "देवा वेलनेस के लिए आपका रजिस्ट्रेशन सेव हो गया है।\n"
+            "चुना हुआ बैच: {batch}\n"
+            "रजिस्ट्रेशन शुल्क: ₹1,499\n\n"
+            "इस लिंक से भुगतान पूरा करें:\n"
+            "{payment_url}"
         ),
-        "cancel": "रजिस्ट्रेशन रद्द कर दिया गया है। दोबारा शुरू करने के लिए HI भेजें।"
+
+        "paid": (
+            "बधाई हो, {name}! आपका भुगतान सफल हो गया है।\n\n"
+            "देवा वेलनेस में आपका रजिस्ट्रेशन कन्फर्म हो गया है।\n"
+            "आपका चुना हुआ बैच: {batch}\n\n"
+            "वर्कआउट में शामिल होने के लिए Zoom लिंक:\n"
+            "{zoom_url}\n\n"
+            "Meeting ID: 9422027515\n"
+            "Passcode: {passcode}\n\n"
+            "कृपया अपने बैच के समय से 10 मिनट पहले जुड़ें।"
+        ),
+
+        "cancel": "आपका रजिस्ट्रेशन रद्द कर दिया गया है। दोबारा शुरू करने के लिए HI भेजें।"
     },
 
     "Marathi": {
         "welcome": (
-            "देवा वेलनेस वेबिनारमध्ये आपले स्वागत आहे!\n\n"
+            "देवा वेलनेस मध्ये आपले स्वागत आहे!\n\n"
             "कृपया तुमची आवडती भाषा निवडा:\n"
             "1. English\n"
             "2. हिंदी\n"
@@ -258,20 +279,47 @@ CHATBOT_MESSAGES = {
         "ask_name": "कृपया तुमचे पूर्ण नाव लिहा.",
         "ask_email": "धन्यवाद! कृपया तुमचा ईमेल पत्ता लिहा.",
         "invalid_email": "कृपया योग्य ईमेल पत्ता टाका.",
+
+        "ask_batch": (
+            "कृपया तुमची आवडती वर्कआउट बॅच निवडा:\n\n"
+            "1. सकाळी: 5:00 ते 6:00\n"
+            "2. सकाळी: 6:00 ते 7:00\n"
+            "3. सकाळी: 7:30 ते 8:30\n"
+            "4. संध्याकाळी: 5:00 ते 6:00\n\n"
+            "1, 2, 3 किंवा 4 पाठवा."
+        ),
+
         "confirm": (
             "कृपया तुमच्या नोंदणीची पुष्टी करा:\n\n"
             "नाव: {name}\n"
             "ईमेल: {email}\n"
+            "निवडलेली बॅच: {batch}\n"
             "नोंदणी शुल्क: ₹1,499\n\n"
             "पुष्टीसाठी YES आणि रद्द करण्यासाठी NO पाठवा."
         ),
+
         "payment": (
             "धन्यवाद, {name}!\n\n"
-            "देवा वेलनेस वेबिनारसाठी तुमची नोंदणी सेव्ह झाली आहे.\n"
+            "देवा वेलनेससाठी तुमची नोंदणी सेव्ह झाली आहे.\n"
+            "निवडलेली बॅच: {batch}\n"
             "नोंदणी शुल्क: ₹1,499\n\n"
-            "या लिंकद्वारे पेमेंट पूर्ण करा:\n{payment_url}"
+            "या लिंकद्वारे पेमेंट पूर्ण करा:\n"
+            "{payment_url}"
         ),
-        "cancel": "नोंदणी रद्द केली आहे. पुन्हा सुरू करण्यासाठी HI पाठवा."
+
+        "paid": (
+            "अभिनंदन, {name}! तुमचे पेमेंट यशस्वी झाले आहे.\n\n"
+            "देवा वेलनेससाठी तुमची नोंदणी निश्चित झाली आहे.\n"
+            "तुमची निवडलेली बॅच: {batch}\n\n"
+            "वर्कआउटमध्ये सहभागी होण्यासाठी Zoom लिंक:\n"
+            "{zoom_url}\n\n"
+            "Meeting ID: 9422027515\n"
+            "Passcode: {passcode}\n\n"
+            "कृपया बॅच सुरू होण्याच्या 10 मिनिटे आधी जॉईन करा."
+        ),
+
+        "cancel": "तुमची नोंदणी रद्द केली आहे. पुन्हा सुरू करण्यासाठी HI पाठवा."
     }
 }
+
 
