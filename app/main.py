@@ -538,9 +538,34 @@ async def receive_whatsapp_message(request: Request):
                     )
 
 
+
                     session = chat_sessions_collection.find_one(
                         {"phone": phone}
                     )
+
+                    # Restart chatbot when user sends a greeting
+                    if message_text.lower() in ["hi", "hello", "hey"]:
+                        chat_sessions_collection.update_one(
+                            {"phone": phone},
+                            {
+                                "$set": {
+                                    "stage": "awaiting_language"
+                                },
+                                "$unset": {
+                                    "language": "",
+                                    "name": "",
+                                    "email": "",
+                                    "batch": "",
+                                    "registration_id": "",
+                                    "payment_url": ""
+                                }
+                            }
+                        )
+
+                        session = chat_sessions_collection.find_one(
+                            {"phone": phone}
+                        )
+
 
                     # Ignore duplicate webhook deliveries
                     if message_id and session.get("last_message_id") == message_id:
@@ -829,11 +854,33 @@ async def receive_whatsapp_message(request: Request):
                     # 6. PAYMENT PENDING
                     elif stage == "awaiting_payment":
 
-                        reply = CHATBOT_MESSAGES[language]["payment"].format(
-                            name=session["name"],
-                            batch=session["batch"],
-                            payment_url=session["payment_url"]
-                        )
+                        if not session.get("batch"):
+                            chat_sessions_collection.update_one(
+                                {"phone": phone},
+                                {
+                                    "$set": {
+                                        "stage": "awaiting_language"
+                                    },
+                                    "$unset": {
+                                        "language": "",
+                                        "name": "",
+                                        "email": "",
+                                        "batch": "",
+                                        "registration_id": "",
+                                        "payment_url": ""
+                                    }
+                                }
+                            )
+
+                            reply = CHATBOT_MESSAGES["English"]["welcome"]
+
+                        else:
+                            reply = CHATBOT_MESSAGES[language]["payment"].format(
+                                name=session["name"],
+                                batch=session["batch"],
+                                payment_url=session["payment_url"]
+                            )
+
 
                     # 7. PAYMENT LINK GENERATION IN PROGRESS
                     elif stage == "creating_payment":
