@@ -36,8 +36,8 @@ def format_whatsapp_number(phone):
 
 
 
-def send_text_message(phone, message):
 
+def send_text_message(phone, message):
     url = (
         f"https://graph.facebook.com/"
         f"{WHATSAPP_API_VERSION}/"
@@ -51,8 +51,29 @@ def send_text_message(phone, message):
         "Content-Type": "application/json"
     }
 
-def send_image_message(phone, image_url):
+    payload = {
+        "messaging_product": "whatsapp",
+        "recipient_type": "individual",
+        "to": phone,
+        "type": "text",
+        "text": {
+            "preview_url": False,
+            "body": message
+        }
+    }
 
+    response = requests.post(
+        url,
+        headers=headers,
+        json=payload,
+        timeout=15
+    )
+
+    response.raise_for_status()
+    return response.json()
+
+
+def send_image_message(phone, image_url):
     url = (
         f"https://graph.facebook.com/"
         f"{WHATSAPP_API_VERSION}/"
@@ -84,31 +105,8 @@ def send_image_message(phone, image_url):
     )
 
     response.raise_for_status()
-
     return response.json()
 
-
-    payload = {
-        "messaging_product": "whatsapp",
-        "recipient_type": "individual",
-        "to": phone,
-        "type": "text",
-        "text": {
-            "preview_url": False,
-            "body": message
-        }
-    }
-
-    response = requests.post(
-        url,
-        headers=headers,
-        json=payload,
-        timeout=15
-    )
-
-    response.raise_for_status()
-
-    return response.json()
 
 
 
