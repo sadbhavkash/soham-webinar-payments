@@ -14,6 +14,8 @@ from app.whatsapp import (
     send_text_message,
     send_image_message,
     send_language_buttons,
+    send_batch_list,
+    send_confirmation_buttons,
     WHATSAPP_SEND_ENABLED,
     WEBINAR_DATE,
     WEBINAR_TIME,
@@ -675,17 +677,20 @@ async def receive_whatsapp_message(request: Request):
                                 }
                             )
 
-                            reply = CHATBOT_MESSAGES[language]["ask_batch"]
+                        result = send_batch_list(phone, language)
+                        print("WhatsApp batch list:", result)
+
+                        reply = None
 
                     # 4. WORKOUT BATCH SELECTION
                     elif stage == "awaiting_batch":
 
                         batches = {
-                            "1": "Morning 5:00 AM – 6:00 AM",
-                            "2": "Morning 6:00 AM – 7:00 AM",
-                            "3": "Morning 7:30 AM – 8:30 AM",
-                            "4": "Evening 5:00 PM – 6:00 PM"
-                        }
+                             "batch_1": "Morning 5:00 AM – 6:00 AM",
+                             "batch_2": "Morning 6:00 AM – 7:00 AM",
+                             "batch_3": "Morning 7:30 AM – 8:30 AM",
+                             "batch_4": "Evening 5:00 PM – 6:00 PM"
+                            }
 
                         selected_batch = batches.get(message_text.strip())
 
@@ -705,29 +710,62 @@ async def receive_whatsapp_message(request: Request):
                                 {"phone": phone}
                             )
 
-                            reply = CHATBOT_MESSAGES[language]["confirm"].format(
+                            summary = CHATBOT_MESSAGES[language]["confirm"].format(
                                 name=updated_session["name"],
                                 email=updated_session["email"],
                                 batch=selected_batch
                             )
 
+                            summary_result = send_text_message(phone, summary)
+                            print("WhatsApp registration summary:", summary_result)
+
+                            button_result = send_confirmation_buttons(phone, language)
+                            print("WhatsApp confirmation buttons:", button_result)
+
+                            reply = None
+
                         else:
-                            reply = CHATBOT_MESSAGES[language]["ask_batch"]
+                            result = send_batch_list(phone, language)
+                            print("WhatsApp batch list:", result)
+
+                            reply = None
 
                     # 5. REGISTRATION CONFIRMATION
                     elif stage == "awaiting_confirmation":
 
                         answer = message_text.strip().lower()
+                        
 
                         yes_answers = [
-                            "yes", "y", "हो", "हाँ", "हां", "होय"
+                            "yes", "y", "हो", "हाँ", "हां", "होय",
+                            "confirm_registration"
                         ]
 
                         no_answers = [
                             "no", "n", "नहीं", "नाही"
                         ]
+                        if answer == "change_batch":
 
-                        if answer in no_answers:
+                            chat_sessions_collection.update_one(
+                                {"phone": phone},
+                                    {
+                                        "$set": {
+                                            "stage": "awaiting_batch"
+                                        },
+                                        "$unset": {
+                                            "batch": ""
+                                        }
+                                    }
+                                )
+
+                            result = send_batch_list(phone, language)
+                            print("WhatsApp batch list:", result)
+
+                            reply = None
+
+
+
+                        elif answer in no_answers:
 
                             chat_sessions_collection.update_one(
                                 {"phone": phone},

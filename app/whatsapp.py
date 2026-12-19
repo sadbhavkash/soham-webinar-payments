@@ -173,6 +173,158 @@ def send_language_buttons(phone):
     return response.json()
 
 
+def send_batch_list(phone, language="English"):
+
+    url = (
+        f"https://graph.facebook.com/"
+        f"{WHATSAPP_API_VERSION}/"
+        f"{WHATSAPP_PHONE_NUMBER_ID}/messages"
+    )
+
+    phone = format_whatsapp_number(phone)
+
+    headers = {
+        "Authorization": f"Bearer {WHATSAPP_ACCESS_TOKEN}",
+        "Content-Type": "application/json"
+    }
+
+    batch_text = {
+        "English": "Choose your preferred workout batch:",
+        "Hindi": "अपना पसंदीदा वर्कआउट बैच चुनें:",
+        "Marathi": "तुमचा आवडता वर्कआउट बॅच निवडा:"
+    }
+
+    payload = {
+        "messaging_product": "whatsapp",
+        "recipient_type": "individual",
+        "to": phone,
+        "type": "interactive",
+        "interactive": {
+            "type": "list",
+            "body": {
+                "text": batch_text.get(language, batch_text["English"])
+            },
+            "action": {
+                "button": "View Workout Batches",
+                "sections": [
+                    {
+                        "title": "Morning Batches",
+                        "rows": [
+                            {
+                                "id": "batch_1",
+                                "title": "5:00 AM – 6:00 AM"
+                            },
+                            {
+                                "id": "batch_2",
+                                "title": "6:00 AM – 7:00 AM"
+                            },
+                            {
+                                "id": "batch_3",
+                                "title": "7:30 AM – 8:30 AM"
+                            }
+                        ]
+                    },
+                    {
+                        "title": "Evening Batch",
+                        "rows": [
+                            {
+                                "id": "batch_4",
+                                "title": "5:00 PM – 6:00 PM"
+                            }
+                        ]
+                    }
+                ]
+            }
+        }
+    }
+
+    response = requests.post(
+        url,
+        headers=headers,
+        json=payload,
+        timeout=15
+    )
+
+    response.raise_for_status()
+    return response.json()
+
+
+def send_confirmation_buttons(phone, language="English"):
+
+    url = (
+        f"https://graph.facebook.com/"
+        f"{WHATSAPP_API_VERSION}/"
+        f"{WHATSAPP_PHONE_NUMBER_ID}/messages"
+    )
+
+    phone = format_whatsapp_number(phone)
+
+    headers = {
+        "Authorization": f"Bearer {WHATSAPP_ACCESS_TOKEN}",
+        "Content-Type": "application/json"
+    }
+
+    messages = {
+        "English": {
+            "body": "Please review your registration details. Would you like to continue?",
+            "confirm": "Confirm Registration",
+            "change": "Change Batch"
+        },
+        "Hindi": {
+            "body": "कृपया अपनी रजिस्ट्रेशन जानकारी जांचें। क्या आप आगे बढ़ना चाहते हैं?",
+            "confirm": "रजिस्ट्रेशन करें",
+            "change": "बैच बदलें"
+        },
+        "Marathi": {
+            "body": "कृपया तुमची नोंदणी माहिती तपासा. तुम्हाला पुढे जायचे आहे का?",
+            "confirm": "नोंदणी निश्चित करा",
+            "change": "बॅच बदला"
+        }
+    }
+
+    msg = messages.get(language, messages["English"])
+
+    payload = {
+        "messaging_product": "whatsapp",
+        "recipient_type": "individual",
+        "to": phone,
+        "type": "interactive",
+        "interactive": {
+            "type": "button",
+            "body": {
+                "text": msg["body"]
+            },
+            "action": {
+                "buttons": [
+                    {
+                        "type": "reply",
+                        "reply": {
+                            "id": "confirm_registration",
+                            "title": msg["confirm"]
+                        }
+                    },
+                    {
+                        "type": "reply",
+                        "reply": {
+                            "id": "change_batch",
+                            "title": msg["change"]
+                        }
+                    }
+                ]
+            }
+        }
+    }
+
+    response = requests.post(
+        url,
+        headers=headers,
+        json=payload,
+        timeout=15
+    )
+
+    response.raise_for_status()
+    return response.json()
+
 
 
 
