@@ -13,6 +13,7 @@ from app.whatsapp import (
     send_payment_request,
     send_text_message,
     send_image_message,
+    send_language_buttons,
     WHATSAPP_SEND_ENABLED,
     WEBINAR_DATE,
     WEBINAR_TIME,
@@ -500,12 +501,29 @@ async def receive_whatsapp_message(request: Request):
                 value = change.get("value", {})
 
                 for message in value.get("messages", []):
-                    if message.get("type") != "text":
-                        continue
+
+                    message_type = message.get("type")
 
                     phone = message["from"]
-                    message_text = message["text"]["body"].strip()
                     message_id = message.get("id")
+
+                    if message_type == "text":
+                        message_text = message["text"]["body"].strip()
+
+                    elif message_type == "interactive":
+                        interactive = message.get("interactive", {})
+
+                        if interactive.get("type") == "button_reply":
+                            message_text = interactive["button_reply"]["id"]
+
+                        elif interactive.get("type") == "list_reply":
+                            message_text = interactive["list_reply"]["id"]
+
+                        else:
+                            continue
+
+                    else:
+                        continue
 
                     # Create session for a new user
                     chat_sessions_collection.update_one(
@@ -518,6 +536,7 @@ async def receive_whatsapp_message(request: Request):
                         },
                         upsert=True
                     )
+
 
                     session = chat_sessions_collection.find_one(
                         {"phone": phone}
@@ -544,9 +563,9 @@ async def receive_whatsapp_message(request: Request):
                     if stage == "awaiting_language":
 
                         language_options = {
-                            "1": "English",
-                            "2": "Hindi",
-                            "3": "Marathi"
+                            "lang_english": "English",
+                            "lang_hindi": "Hindi",
+                        "lang_marathi": "Marathi"
                         }
 
                         selected_language = language_options.get(
@@ -834,18 +853,21 @@ async def receive_whatsapp_message(request: Request):
                         reply = CHATBOT_MESSAGES["English"]["welcome"]
 
                     if reply:
-                        if (
-                            stage == "awaiting_language"
-                            and message_text.strip() not in ["1", "2", "3"]
-                        ):
+
+                        if stage == "awaiting_language":
                             image_result = send_image_message(
                                 phone,
                                 "https://soham-webinar-payments.onrender.com/static/deva_wellness_banner.png?v=2"
                             )
                             print("WhatsApp image reply:", image_result)
 
-                        result = send_text_message(phone, reply)
-                        print("WhatsApp text reply:", result)
+                            button_result = send_language_buttons(phone)
+                            print("WhatsApp language buttons:", button_result)
+
+                        else:
+                            result = send_text_message(phone, reply)
+                            print("WhatsApp text reply:", result)
+
 
     except Exception as e:
         print("WhatsApp webhook error:", repr(e))
