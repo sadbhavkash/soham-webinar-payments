@@ -899,21 +899,20 @@ async def receive_whatsapp_message(request: Request):
 
                         reply = CHATBOT_MESSAGES["English"]["welcome"]
 
-                    if reply:
+                    if stage == "awaiting_language" and message_text.strip().lower() in ["hi", "hello", "hey", "start"]:
 
-                        if stage == "awaiting_language":
-                            image_result = send_image_message(
-                                phone,
-                                "https://soham-webinar-payments.onrender.com/static/deva_wellness_banner.png?v=2"
-                            )
-                            print("WhatsApp image reply:", image_result)
+                        image_result = send_image_message(
+                            phone,
+                            "https://soham-webinar-payments.onrender.com/static/deva_wellness_banner.png?v=2"
+                        )
+                        print("WhatsApp image reply:", image_result)
 
-                            button_result = send_language_buttons(phone)
-                            print("WhatsApp language buttons:", button_result)
+                        button_result = send_language_buttons(phone)
+                        print("WhatsApp language buttons:", button_result)
 
-                        else:
-                            result = send_text_message(phone, reply)
-                            print("WhatsApp text reply:", result)
+                    elif reply:
+                        result = send_text_message(phone, reply)
+                        print("WhatsApp text reply:", result)
 
 
     except Exception as e:
