@@ -203,6 +203,16 @@ CHATBOT_MESSAGES = {
             "3. Marathi\n\n"
             "Reply with 1, 2, or 3."
         ),
+        "transformation": (
+    "🌿 Real Transformations. Real Efforts!\n\n"
+    "Every fitness journey begins with one decision: "
+    "to take care of yourself.\n\n"
+    "Here are two inspiring journeys from our participants. "
+    "With consistency and dedication, progress is possible. 💚\n\n"
+    "Ready to begin your own fitness journey?\n\n"
+    "Join DEVA Wellness for just ₹999.\n\n"
+    "Individual results may vary."
+),
         "ask_name": "Great! Please enter your full name.",
         "ask_email": "Thanks! Please enter your email address.",
         "invalid_email": "Please enter a valid email address.",
@@ -257,6 +267,15 @@ CHATBOT_MESSAGES = {
             "3. मराठी\n\n"
             "1, 2 या 3 भेजें।"
         ),
+            "transformation": (
+    "🌿 असली बदलाव, सच्ची मेहनत!\n\n"
+    "हर फिटनेस सफर की शुरुआत खुद का ख्याल रखने के एक फैसले से होती है।\n\n"
+    "ये हमारे प्रतिभागियों की दो प्रेरणादायक यात्राएँ हैं। "
+    "नियमित मेहनत और समर्पण से प्रगति संभव है। 💚\n\n"
+    "क्या आप भी अपना फिटनेस सफर शुरू करना चाहते हैं?\n\n"
+    "DEVA Wellness से जुड़ें, सिर्फ ₹999 में।\n\n"
+    "परिणाम हर व्यक्ति के लिए अलग हो सकते हैं।"
+),
         "ask_name": "कृपया अपना पूरा नाम लिखें।",
         "ask_email": "धन्यवाद! कृपया अपना ईमेल पता लिखें।",
         "invalid_email": "कृपया सही ईमेल पता दर्ज करें।",
@@ -311,6 +330,15 @@ CHATBOT_MESSAGES = {
             "3. मराठी\n\n"
             "1, 2 किंवा 3 पाठवा."
         ),
+            "transformation": (
+    "🌿 खरे बदल, खरी मेहनत!\n\n"
+    "प्रत्येक फिटनेस प्रवासाची सुरुवात स्वतःची काळजी घेण्याच्या एका निर्णयाने होते.\n\n"
+    "या आमच्या सहभागींच्या दोन प्रेरणादायी प्रवासकथा आहेत. "
+    "नियमित प्रयत्न आणि समर्पणाने प्रगती शक्य आहे. 💚\n\n"
+    "तुम्हालाही तुमचा फिटनेस प्रवास सुरू करायचा आहे का?\n\n"
+    "फक्त ₹999 मध्ये DEVA Wellness सोबत सहभागी व्हा.\n\n"
+    "प्रत्येक व्यक्तीचे परिणाम वेगवेगळे असू शकतात."
+),
         "ask_name": "कृपया तुमचे पूर्ण नाव लिहा.",
         "ask_email": "धन्यवाद! कृपया तुमचा ईमेल पत्ता लिहा.",
         "invalid_email": "कृपया योग्य ईमेल पत्ता टाका.",

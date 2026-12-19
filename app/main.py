@@ -8,7 +8,6 @@ import json
 from pymongo.errors import DuplicateKeyError
 from pymongo import ReturnDocument
 from fastapi.responses import PlainTextResponse
-from datetime import datetime, timezone
 from app.whatsapp import (
     send_webinar_confirmation,
     send_payment_request,
@@ -190,8 +189,6 @@ async def razorpay_webhook(request: Request):
             )
 
             # Send WhatsApp confirmation after verified payment
-            
-            # Send WhatsApp confirmation after verified payment
             if WHATSAPP_SEND_ENABLED:
 
                 current_participant = participants_collection.find_one_and_update(
@@ -250,7 +247,6 @@ async def razorpay_webhook(request: Request):
                             }
                         )
                         raise
-
 
         # 4. Expired or cancelled payment link
         elif event in ["payment_link.expired", "payment_link.cancelled"]:
@@ -479,6 +475,7 @@ def register_participant(participant: ParticipantRegistration):
             detail="Registration saved, but payment link generation failed."
         )
 
+
 @app.get("/webhooks/whatsapp")
 async def verify_whatsapp_webhook(request: Request):
     mode = request.query_params.get("hub.mode")
@@ -491,9 +488,6 @@ async def verify_whatsapp_webhook(request: Request):
         return PlainTextResponse(challenge)
 
     raise HTTPException(status_code=403, detail="Verification failed")
-
-
-
 
 
 @app.post("/webhooks/whatsapp")
@@ -570,14 +564,31 @@ async def receive_whatsapp_message(request: Request):
                                 }
                             )
 
-                            reply = CHATBOT_MESSAGES[selected_language]["ask_name"]
+                            transformation_image_url = (
+                                "https://soham-webinar-payments.onrender.com/"
+                                "static/deva_transformations.png"
+                            )
+
+                            send_image_message(
+                                phone,
+                                transformation_image_url
+                            )
+
+                            transformation_message = CHATBOT_MESSAGES[
+                                selected_language
+                            ]["transformation"]
+
+                            send_text_message(
+                                phone,
+                                transformation_message
+                            )
+
+                            reply = CHATBOT_MESSAGES[
+                                selected_language
+                            ]["ask_name"]
 
                         else:
                             reply = CHATBOT_MESSAGES["English"]["welcome"]
-
-
-
-
 
                     # 2. NAME COLLECTION
                     elif stage == "awaiting_name":
@@ -598,7 +609,6 @@ async def receive_whatsapp_message(request: Request):
 
                             reply = CHATBOT_MESSAGES[language]["ask_email"]
 
-                    
                     # 3. EMAIL COLLECTION
                     elif stage == "awaiting_email":
 
@@ -660,8 +670,7 @@ async def receive_whatsapp_message(request: Request):
                         else:
                             reply = CHATBOT_MESSAGES[language]["ask_batch"]
 
-
-                    # 4. REGISTRATION CONFIRMATION
+                    # 5. REGISTRATION CONFIRMATION
                     elif stage == "awaiting_confirmation":
 
                         answer = message_text.strip().lower()
@@ -798,7 +807,7 @@ async def receive_whatsapp_message(request: Request):
                                 batch=session["batch"]
                             )
 
-                    # 5. PAYMENT PENDING
+                    # 6. PAYMENT PENDING
                     elif stage == "awaiting_payment":
 
                         reply = CHATBOT_MESSAGES[language]["payment"].format(
@@ -807,7 +816,7 @@ async def receive_whatsapp_message(request: Request):
                             payment_url=session["payment_url"]
                         )
 
-                    # 6. PAYMENT LINK GENERATION IN PROGRESS
+                    # 7. PAYMENT LINK GENERATION IN PROGRESS
                     elif stage == "creating_payment":
 
                         reply = "Your registration is being processed. Please wait."
@@ -825,19 +834,20 @@ async def receive_whatsapp_message(request: Request):
                         reply = CHATBOT_MESSAGES["English"]["welcome"]
 
                     if reply:
-                         if stage == "awaiting_language" and message_text.strip() not in ["1", "2", "3"]:
+                        if (
+                            stage == "awaiting_language"
+                            and message_text.strip() not in ["1", "2", "3"]
+                        ):
                             image_result = send_image_message(
                                 phone,
-                                "https://soham-webinar-payments.onrender.com/static/deva_wellness_banner.png"
-                             )
+                                "https://soham-webinar-payments.onrender.com/static/deva_wellness_banner.png?v=2"
+                            )
                             print("WhatsApp image reply:", image_result)
 
-                         result = send_text_message(phone, reply)
-                         print("WhatsApp text reply:", result)
+                        result = send_text_message(phone, reply)
+                        print("WhatsApp text reply:", result)
 
     except Exception as e:
         print("WhatsApp webhook error:", repr(e))
 
     return {"status": "received"}
-
-
