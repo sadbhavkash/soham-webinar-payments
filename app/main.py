@@ -5,7 +5,6 @@ from uuid import uuid4
 import os
 import re
 import json
-from app.whatsapp import send_text_message
 from pymongo.errors import DuplicateKeyError
 from pymongo import ReturnDocument
 from fastapi.responses import PlainTextResponse
@@ -423,7 +422,7 @@ def register_participant(participant: ParticipantRegistration):
             "registration_id": registration_id,
             "razorpay_payment_link_id": payment_link["id"],
             "payment_url": payment_link["short_url"],
-            "amount": 149900,
+            "amount": 99900,
             "currency": "INR",
             "status": "created",
             "created_at": datetime.now(timezone.utc)
@@ -574,11 +573,6 @@ async def receive_whatsapp_message(request: Request):
                             reply = CHATBOT_MESSAGES[selected_language]["ask_name"]
 
                         else:
-                            send_image_message(
-                                 phone,
-                                 "https://soham-webinar-payments.onrender.com/static/deva_wellness_banner.png"
-                            )
-
                             reply = CHATBOT_MESSAGES["English"]["welcome"]
 
 
@@ -770,7 +764,7 @@ async def receive_whatsapp_message(request: Request):
                                     "registration_id": registration_id,
                                     "razorpay_payment_link_id": payment_link["id"],
                                     "payment_url": payment_link["short_url"],
-                                    "amount": 149900,
+                                    "amount": 99900,
                                     "currency": "INR",
                                     "status": "created",
                                     "created_at": datetime.now(timezone.utc)
@@ -810,7 +804,7 @@ async def receive_whatsapp_message(request: Request):
                         reply = CHATBOT_MESSAGES[language]["payment"].format(
                             name=session["name"],
                             batch=session["batch"],
-                            payment_url=payment_url
+                            payment_url=session["payment_url"]
                         )
 
                     # 6. PAYMENT LINK GENERATION IN PROGRESS
@@ -831,8 +825,15 @@ async def receive_whatsapp_message(request: Request):
                         reply = CHATBOT_MESSAGES["English"]["welcome"]
 
                     if reply:
-                        result = send_text_message(phone, reply)
-                        print("WhatsApp reply:", result)
+                         if stage == "awaiting_language" and message_text.strip() not in ["1", "2", "3"]:
+                            image_result = send_image_message(
+                                phone,
+                                "https://soham-webinar-payments.onrender.com/static/deva_wellness_banner.png"
+                             )
+                            print("WhatsApp image reply:", image_result)
+
+                         result = send_text_message(phone, reply)
+                         print("WhatsApp text reply:", result)
 
     except Exception as e:
         print("WhatsApp webhook error:", repr(e))

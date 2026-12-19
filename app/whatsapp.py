@@ -223,7 +223,7 @@ CHATBOT_MESSAGES = {
             "Name: {name}\n"
             "Email: {email}\n"
             "Selected Batch: {batch}\n"
-            "Registration Fee: ₹1,499\n\n"
+            "Registration Fee: ₹999\n\n"
             "Reply YES to confirm or NO to cancel."
         ),
 
@@ -231,7 +231,7 @@ CHATBOT_MESSAGES = {
             "Thank you, {name}!\n\n"
             "Your Deva Wellness registration is saved.\n"
             "Selected Batch: {batch}\n"
-            "Registration Fee: ₹1,499\n\n"
+            "Registration Fee: ₹999\n\n"
             "Complete your payment using this link:\n"
             "{payment_url}"
         ),
@@ -277,7 +277,7 @@ CHATBOT_MESSAGES = {
             "नाम: {name}\n"
             "ईमेल: {email}\n"
             "चुना हुआ बैच: {batch}\n"
-            "रजिस्ट्रेशन शुल्क: ₹1,499\n\n"
+            "रजिस्ट्रेशन शुल्क: ₹999\n\n"
             "पुष्टि के लिए YES और रद्द करने के लिए NO भेजें।"
         ),
 
@@ -285,7 +285,7 @@ CHATBOT_MESSAGES = {
             "धन्यवाद, {name}!\n\n"
             "देवा वेलनेस के लिए आपका रजिस्ट्रेशन सेव हो गया है।\n"
             "चुना हुआ बैच: {batch}\n"
-            "रजिस्ट्रेशन शुल्क: ₹1,499\n\n"
+            "रजिस्ट्रेशन शुल्क: ₹999\n\n"
             "इस लिंक से भुगतान पूरा करें:\n"
             "{payment_url}"
         ),
@@ -331,7 +331,7 @@ CHATBOT_MESSAGES = {
             "नाव: {name}\n"
             "ईमेल: {email}\n"
             "निवडलेली बॅच: {batch}\n"
-            "नोंदणी शुल्क: ₹1,499\n\n"
+            "नोंदणी शुल्क: ₹999\n\n"
             "पुष्टीसाठी YES आणि रद्द करण्यासाठी NO पाठवा."
         ),
 
@@ -339,7 +339,7 @@ CHATBOT_MESSAGES = {
             "धन्यवाद, {name}!\n\n"
             "देवा वेलनेससाठी तुमची नोंदणी सेव्ह झाली आहे.\n"
             "निवडलेली बॅच: {batch}\n"
-            "नोंदणी शुल्क: ₹1,499\n\n"
+            "नोंदणी शुल्क: ₹999\n\n"
             "या लिंकद्वारे पेमेंट पूर्ण करा:\n"
             "{payment_url}"
         ),
